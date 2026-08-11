@@ -10,6 +10,7 @@ import jax.numpy as jnp
 import lerobot.common.datasets.lerobot_dataset as lerobot_dataset
 import numpy as np
 import torch
+from torch.utils.data import ConcatDataset
 
 import openpi.models.model as _model
 import openpi.training.config as _config
@@ -127,19 +128,15 @@ class FakeDataset(Dataset):
         return self._num_samples
 
 
-def create_torch_dataset(
-    data_config: _config.DataConfig, action_horizon: int, model_config: _model.BaseModelConfig
+def create_single_lerobot_dataset(
+    repo_id: str,
+    data_config: _config.DataConfig,
+    action_horizon: int,
 ) -> Dataset:
-    """Create a dataset for training."""
-    repo_id = data_config.repo_id
-    if repo_id is None:
-        raise ValueError("Repo ID is not set. Cannot create dataset.")
-    if repo_id == "fake":
-        return FakeDataset(model_config, num_samples=1024)
-
+    """Create one LeRobot dataset using the shared data configuration."""
     dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id)
     dataset = lerobot_dataset.LeRobotDataset(
-        data_config.repo_id,
+        repo_id,
         delta_timestamps={
             key: [t / dataset_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys
         },
@@ -149,6 +146,35 @@ def create_torch_dataset(
         dataset = TransformedDataset(dataset, [_transforms.PromptFromLeRobotTask(dataset_meta.tasks)])
 
     return dataset
+
+
+def create_torch_dataset(
+    data_config: _config.DataConfig, action_horizon: int, model_config: _model.BaseModelConfig
+) -> Dataset:
+    """Create a training dataset from one or more LeRobot repositories."""
+    repo_id = data_config.repo_id
+    if repo_id is None:
+        raise ValueError("Repo ID is not set. Cannot create dataset.")
+    if repo_id == "fake":
+        return FakeDataset(model_config, num_samples=1024)
+
+    if isinstance(repo_id, str):
+        return create_single_lerobot_dataset(repo_id, data_config, action_horizon)
+
+    if not repo_id:
+        raise ValueError("repo_id must contain at least one dataset.")
+
+    datasets = []
+    for single_repo_id in repo_id:
+        if not isinstance(single_repo_id, str):
+            raise TypeError(f"Each repo_id must be a string, got {type(single_repo_id)}: {single_repo_id!r}")
+        dataset = create_single_lerobot_dataset(single_repo_id, data_config, action_horizon)
+        datasets.append(dataset)
+        logging.info("Loaded LeRobot dataset %s with %d frames", single_repo_id, len(dataset))
+
+    merged_dataset = ConcatDataset(datasets)
+    logging.info("Combined %d LeRobot datasets with %d total frames", len(datasets), len(merged_dataset))
+    return merged_dataset
 
 
 def create_rlds_dataset(

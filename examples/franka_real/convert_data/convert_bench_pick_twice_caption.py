@@ -31,8 +31,8 @@ from transformers import (AutoModelForVision2Seq, AutoProcessor,
 """
 两个方块 额外加上了caption
 
-conda activate onetwovla # TODO: 现在已经可以在openpi环境里面调用qwen
-CUDA_VISIBLE_DEVICES=4 python /home/jusheng/openpi/examples/franka_real/convert_data/convert_bench_pick_twice_caption.py --save_demo --overwrite --convert_bgr_to_rgb
+python examples/franka_real/convert_data/convert_bench_pick_twice_caption.py \
+    --data_dir /path/to/raw_data --save_demo --overwrite --convert_bgr_to_rgb
 
 """
 MODEL_PATH = "Qwen/Qwen2.5-VL-7B-Instruct"
@@ -46,7 +46,7 @@ RAW_DATASET_NAMES= [
 
 FPS = 30
 
-DEMO_VISUALIZE_DIR = f"/home/jusheng/openpi/temp_visualize/{REPO_NAME}"
+DEMO_VISUALIZE_DIR = os.path.join("outputs", "franka_data_visualization", REPO_NAME)
 
 
 ONE_BLOCK_TASK = ["bench_pick_red", "bench_pick_green", "bench_pick_blue", "bench_pick_yellow",]
@@ -177,7 +177,7 @@ def parse_new_two_block_prompt(subtask_name: str) -> str:
 def get_args():
     parser = argparse.ArgumentParser(description="generate lerobot data for real robot data")
     parser.add_argument("--overwrite", action="store_true", default=False)
-    parser.add_argument("--data_dir", default="/home/jusheng/openpi/datasets/real_robot")
+    parser.add_argument("--data_dir", required=True)
 
     parser.add_argument("--skip_frames", default=1, type=int)
     parser.add_argument("--save_demo", action="store_true", default=False)

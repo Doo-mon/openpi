@@ -17,14 +17,14 @@ from scipy.spatial.transform import Rotation as R
 """
 空间推理 原始版本不带caption
 
-python /home/jusheng/zzh/openpi/examples/franka_real/convert_data/convert_bench_data_new.py \
-    --data_dir="/home/jusheng/zzh/jusheng_files/vla_datasets/spatial" --save_demo --overwrite --convert_bgr_to_rgb --demo_num=2
+python examples/franka_real/convert_data/convert_bench_pick_spatial.py \
+    --data_dir /path/to/raw_data --save_demo --overwrite --convert_bgr_to_rgb --demo_num 2
 
 """
 
 REPO_NAME = "bench_pick_spatial"
 FPS = 30
-DEMO_VISUALIZE_DIR = f"/home/jusheng/zzh/openpi/temp_visualize/{REPO_NAME}"
+DEMO_VISUALIZE_DIR = os.path.join("outputs", "franka_data_visualization", REPO_NAME)
 
 
 RAW_DATASET_NAMES= [
@@ -173,7 +173,7 @@ SPATIAL_TASK_DICT = {
 def get_args():
     parser = argparse.ArgumentParser(description="generate lerobot data for real robot data")
     parser.add_argument("--overwrite", action="store_true", default=False)
-    parser.add_argument("--data_dir", default="/home/jusheng/openpi/datasets")
+    parser.add_argument("--data_dir", required=True)
 
     parser.add_argument("--skip_frames", default=5, type=int)
     parser.add_argument("--save_demo", action="store_true", default=False)

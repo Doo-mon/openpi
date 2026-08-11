@@ -1,8 +1,8 @@
 """Franka real-robot training configs for pi0 and pi0.5 only.
 
 This module is intentionally separate from the main config registry. It keeps
-the Franka data contract and the migrated E0dev experiment names in one place,
-without importing any custom model family or machine-specific asset path.
+the Franka data contract and experiment names in one place without importing
+any custom model family or machine-specific asset path.
 """
 
 import dataclasses
@@ -37,7 +37,7 @@ _POLICY_METADATA = {
 
 
 def get_franka_configs():
-    """Return portable pi0/pi0.5 configs migrated from E0dev.
+    """Return portable pi0/pi0.5 Franka configs.
 
     Imports from ``openpi.training.config`` stay local to avoid a circular
     import while the global config registry is being constructed.
@@ -106,7 +106,7 @@ def get_franka_configs():
             )
 
     def data_config(
-        repo_id: str,
+        repo_id: str | list[str],
         *,
         asset_id: str | None = None,
         assets_dir: str | None = None,
@@ -122,7 +122,7 @@ def get_franka_configs():
 
     def pi0_train_config(
         name: str,
-        repo_id: str,
+        repo_id: str | list[str],
         *,
         num_train_steps: int,
         keep_period: int,
@@ -142,7 +142,7 @@ def get_franka_configs():
 
     def pi05_train_config(
         name: str,
-        repo_id: str,
+        repo_id: str | list[str],
         *,
         num_train_steps: int,
         keep_period: int,
@@ -246,7 +246,7 @@ def get_franka_configs():
             num_train_steps=30_000,
             keep_period=5_000,
         ),
-        # Earlier E0dev Franka datasets retained under their original config names.
+        # Additional Franka datasets retained under their established config names.
         pi0_train_config("franka_pickblock", "pickup_blocks_view2", num_train_steps=10_000, keep_period=2_000),
         pi05_train_config(
             "pi05_franka_pickblock",

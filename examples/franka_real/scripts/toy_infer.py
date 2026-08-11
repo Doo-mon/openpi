@@ -36,13 +36,9 @@ python examples/franka_real/toy_infer.py --port 8001  --config_name pi0_chips_jo
 # REPO_NAME = "real_robot_oreo2" #  libero real_robot real_robot_oreo2 real_robot_oreo2_ee real_robot_oreo2_new
 # 处理成lerobot格式的数据集
 # processed_data_path = HF_LEROBOT_HOME / REPO_NAME
-# base_save_dir = Path("/home/jusheng/openpi/temp_visualize") / REPO_NAME
-
-
-
 @dataclasses.dataclass
 class Args:
-    host: str = "222.200.185.186"
+    host: str = "127.0.0.1"
     port: int = 8000
 
     action_horizon: int = 1
@@ -54,7 +50,7 @@ class Args:
 
 
     save_actions: bool = True # 是否将某一条轨迹保存的action 保存下来用于重放
-    save_dir : str = "/home/jusheng/openpi"
+    save_dir : str = "outputs/franka_openloop"
     action_space : str = "ee" # joint  ee
     with_gripper : bool = True # 是否考虑将夹爪的值进行计算和保存
 
@@ -66,7 +62,7 @@ class ToyEnv(_environment.Environment):
 
     def __init__(self, config_name,
                     save_actions=False,
-                    save_dir= "/home/jusheng/openpi",
+                    save_dir="outputs/franka_openloop",
                     action_space = "joint",
                     skip_steps :int= -1,
                     select_start_index :int=-1,
@@ -88,6 +84,8 @@ class ToyEnv(_environment.Environment):
         self.statis = 0
         self.save_actions = save_actions
         self.save_dir = save_dir
+        if self.save_actions:
+            os.makedirs(self.save_dir, exist_ok=True)
         self.action_space = action_space
         self.action_list = []
         self.origin_action_list = []

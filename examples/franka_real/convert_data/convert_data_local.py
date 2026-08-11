@@ -6,8 +6,6 @@ import os
 import pickle
 import shutil
 from collections import defaultdict
-from pathlib import Path
-
 from PIL import Image
 import cv2
 import numpy as np
@@ -21,11 +19,12 @@ from scipy.spatial.transform import Rotation as R
 注意: 由于openpi 用的lerobot的版本已经不存在了 只能通过clone到本地 然后切换到特定的commit 并利用本地安装的方式进行
 可以使用 pip install -e . --no-deps 的方式 然后后面需要补充安装一些包
 
-python /home/ubuntu/zzh/openpi/examples/franka_real/convert_data_local.py --save_demo --overwrite --convert_bgr_to_rgb
+python examples/franka_real/convert_data/convert_data_local.py \
+    --data_dir /path/to/raw_data --save_demo --overwrite --convert_bgr_to_rgb
 
 """
 
-OUTPUT_PATH =  Path("/home/ubuntu/robot_data/lerobot")
+OUTPUT_PATH = HF_LEROBOT_HOME
 
 REPO_NAME = "test"
 
@@ -86,13 +85,13 @@ def parse_two_block_prompt(subtask_name: str) -> str:
     return prompt
 
 
-DEMO_VISUALIZE_DIR = f"/home/ubuntu/zzh/openpi/examples/franka_real/convert_data_visualize/{REPO_NAME}"
+DEMO_VISUALIZE_DIR = os.path.join("outputs", "franka_data_visualization", REPO_NAME)
 
 
 def get_args():
     parser = argparse.ArgumentParser(description="generate lerobot data for real robot data")
     parser.add_argument("--overwrite", action="store_true", default=False)
-    parser.add_argument("--data_dir", default="/data/robot_data")
+    parser.add_argument("--data_dir", required=True)
 
     parser.add_argument("--skip_frames", default=2, type=int)
     parser.add_argument("--demo_num", default=2, type=int)

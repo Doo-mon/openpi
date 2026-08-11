@@ -14,7 +14,6 @@ from tqdm import tqdm
 这个用来可视化一下处理好的数据
 """
 
-ORI_DATA_DIR = "/home/jusheng/openpi/datasets/real_robot" # 原始的数据
 RAW_DATASET_NAMES = ["oreo2"]
 
 REPO_NAME = "real_robot_oreo2"
@@ -23,7 +22,7 @@ REPO_NAME = "real_robot_oreo2"
 processed_data_path = HF_LEROBOT_HOME / REPO_NAME
 
 
-base_save_dir = Path("/home/jusheng/openpi/temp_visualize")
+base_save_dir = Path("outputs/franka_data_visualization") / REPO_NAME
 
 def save_image(image_1, save_path=None):
     # 转换为 NumPy

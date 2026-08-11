@@ -17,9 +17,8 @@ from scipy.spatial.transform import Rotation as R
 """
 将bench采集的所有数据一起打包在一起 原始版本不带caption
 
-python /home/jusheng/openpi/examples/franka_real/convert_data/convert_bench_all_data.py --data_dir="/home/jusheng/openpi/datasets/real_robot/pick_one_new" --save_demo --overwrite --convert_bgr_to_rgb
-
-python /home/jusheng/openpi/examples/franka_real/convert_data/convert_bench_all_data.py --save_demo --overwrite --convert_bgr_to_rgb
+python examples/franka_real/convert_data/convert_bench_all_data.py \
+    --data_dir /path/to/raw_data --save_demo --overwrite --convert_bgr_to_rgb
 
 0204 采集了一批空间推理的
 
@@ -39,7 +38,7 @@ REPO_NAME = "test"
 
 FPS = 30
 
-DEMO_VISUALIZE_DIR = f"/home/jusheng/openpi/temp_visualize/{REPO_NAME}"
+DEMO_VISUALIZE_DIR = os.path.join("outputs", "franka_data_visualization", REPO_NAME)
 
 
 RAW_DATASET_NAMES= [
@@ -303,7 +302,7 @@ def parse_new_two_block_prompt(subtask_name: str) -> str:
 def get_args():
     parser = argparse.ArgumentParser(description="generate lerobot data for real robot data")
     parser.add_argument("--overwrite", action="store_true", default=False)
-    parser.add_argument("--data_dir", default="/home/jusheng/openpi/datasets/real_robot")
+    parser.add_argument("--data_dir", required=True)
 
     parser.add_argument("--skip_frames", default=5, type=int)
     parser.add_argument("--save_demo", action="store_true", default=False)

@@ -1,3 +1,4 @@
+import argparse
 import pickle
 import time
 import numpy as np
@@ -130,20 +131,14 @@ def replay_trajectory(traj_dir: Path, act: bool = False,interval: float = 0.1):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Replay a directory of recorded Franka pickle frames.")
+    parser.add_argument("trajectory_path", type=Path)
+    parser.add_argument("--act", action="store_true", help="Send recorded controls to the robot.")
+    parser.add_argument("--interval", type=float, default=0.1)
+    args = parser.parse_args()
 
-    act = True
-
-    store = "760E40620E401D8D"
-    task = "greenbox"
-    name = "0826_170929"
-    path = f"/media/pnp/{store}/dataset/{task}/{name}"
-
-    path = "/media/pnp/760E40620E401D8D/dataset/greenbox/0826_170929"
-    path = "/media/pnp/A87838A778387662/dataset/greenbox_stack/0830_165423"
-
-
-    trajectory_path = Path(path)
+    trajectory_path = args.trajectory_path
     if not trajectory_path.exists():
         print(f"[错误] 路径不存在: {trajectory_path}")
     else:
-        replay_trajectory(trajectory_path, act=act, interval=0.1)
+        replay_trajectory(trajectory_path, act=args.act, interval=args.interval)

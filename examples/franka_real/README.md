@@ -1,33 +1,25 @@
 # Franka real-robot workflow (pi0 / pi0.5)
 
-This directory is migrated from `/workspace/zzh/E0dev/examples/franka_real` and adapted to the current upstream
-OpenPI runtime. It contains the Franky-based hardware adapter, RealSense capture, task environments, LeRobot data
-conversion utilities, replay/visualization helpers, and the websocket policy client.
+This directory contains a Franky-based hardware adapter, RealSense capture, task environments, LeRobot data
+conversion utilities, replay/visualization helpers, and the websocket policy client for the current OpenPI runtime.
 
-The migration intentionally does not include E0 models/configs, pi0-FAST, or the custom CFG model stack. The training
-registry contains standard pi0 and pi0.5 Franka configs only.
+The training registry contains standard pi0 and pi0.5 Franka configs only; it does not require a custom model stack.
 
-## Existing environment
+## Environment
 
-No environment is created or modified. The helper scripts default to the existing interpreter:
-
-```bash
-/workspace/zzh/E0dev/.venv-roboreward/bin/python
-```
-
-Override it only when the real-robot host uses another already-configured OpenPI environment:
+Install the repository dependencies as described in the top-level README. The helper scripts use `python` from the
+active environment by default. To select another interpreter explicitly, set:
 
 ```bash
-export OPENPI_PYTHON=/path/to/existing/venv/bin/python
+export OPENPI_PYTHON=/path/to/venv/bin/python
 ```
 
-Hardware-side imports additionally require the existing environment to provide the packages used by the E0dev
-setup, notably `franky`, `pyrealsense2`, OpenCV, SciPy, `dm_env`, and (for the table/ROS tools) `pyserial` or ROS 2.
-The repository lockfile is deliberately unchanged.
+Hardware-side imports additionally require `franky`, `pyrealsense2`, OpenCV, SciPy, `dm_env`, and, for the table/ROS
+tools, `pyserial` or ROS 2. These hardware-specific packages are not installed automatically.
 
 ## Data and normalization
 
-The converters under `convert_data/` retain the E0dev dataset field contract:
+The converters under `convert_data/` use the following dataset field contract:
 
 - `image`, `wrist_image`, optional `second_image`
 - `state`: seven Franka joints plus gripper state
@@ -43,6 +35,28 @@ scripts/franka/compute_norm_stats.sh pi0_franka_short
 
 For existing normalization assets outside `assets/<config-name>/`, pass the portable config override supported by
 the OpenPI CLI, for example `--data.assets.assets-dir /path/to/assets`.
+
+For multitask training, set `repo_id` to a list and give the shared normalization assets an explicit name. The
+loader opens every LeRobot repository with its own metadata and sampling rate, then concatenates the datasets before
+shuffling:
+
+```python
+pi05_train_config(
+    "pi05_franka_multitask",
+    ["franka_task_a", "franka_task_b"],
+    asset_id="franka_multitask",
+    num_train_steps=30_000,
+    keep_period=5_000,
+)
+```
+
+The fast normalization script accepts either a common dataset root containing those repositories or a comma-separated
+list in the same order:
+
+```bash
+scripts/franka/compute_norm_stats.sh YOUR_MULTITASK_CONFIG \
+  --dataset-root /path/to/lerobot
+```
 
 ## Training
 
@@ -92,3 +106,27 @@ scripts/franka/run_client.sh \
 The default client mode is the task-specific `ExpEnv`. Use Tyro flags such as `--args.no-exp-mode`,
 `--args.interactive-mode`, or `--args.pure-exp-mode` to select another migrated environment. The first hardware run
 must be supervised and should use a small episode/action horizon appropriate for the robot setup.
+
+## Open-loop plots from LeRobot data
+
+With the policy server running, replay one recorded episode without commanding the robot and compare each predicted
+action chunk against the dataset actions:
+
+```bash
+PYTHONPATH="$PWD/src:$PWD/packages/openpi-client/src" \
+  "${OPENPI_PYTHON:-python}" scripts/openloop_lerobot_plot.py \
+  --dataset /path/to/lerobot/franka_task_a \
+  --episode 0 \
+  --host 127.0.0.1 \
+  --port 8000 \
+  --state-key observation/state \
+  --image observation/image=image \
+  --image observation/wrist_image=wrist_image \
+  --stride 10 \
+  --out-dir openloop_lerobot_plots
+```
+
+The script is robot-independent: state/action dimensions are inferred, camera mappings are repeatable, and dotted
+observation paths build nested dictionaries. For example, a bimanual policy can use mappings such as
+`images.cam_high=cam_high`, `images.cam_left_wrist=cam_left_wrist`, and
+`images.cam_right_wrist=cam_right_wrist` together with `--state-key state`.

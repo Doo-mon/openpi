@@ -65,7 +65,7 @@ class AssetsConfig:
 @dataclasses.dataclass(frozen=True)
 class DataConfig:
     # LeRobot repo id. If None, fake data will be created.
-    repo_id: str | None = None
+    repo_id: str | list[str] | None = None
     # Directory within the assets directory containing the data assets.
     asset_id: str | None = None
     # Contains precomputed normalization stats. If None, normalization will not be performed.
@@ -167,7 +167,7 @@ class ModelTransformFactory(GroupFactory):
 @dataclasses.dataclass(frozen=True)
 class DataConfigFactory(abc.ABC):
     # The LeRobot repo id.
-    repo_id: str = tyro.MISSING
+    repo_id: str | list[str] = tyro.MISSING
     # Determines how the assets will be loaded.
     assets: AssetsConfig = dataclasses.field(default_factory=AssetsConfig)
     # Base config that will be updated by the factory.
@@ -179,7 +179,17 @@ class DataConfigFactory(abc.ABC):
 
     def create_base_config(self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig) -> DataConfig:
         repo_id = self.repo_id if self.repo_id is not tyro.MISSING else None
-        asset_id = self.assets.asset_id or repo_id
+        if self.assets.asset_id is not None:
+            asset_id = self.assets.asset_id
+        elif isinstance(repo_id, str):
+            asset_id = repo_id
+        elif isinstance(repo_id, list):
+            raise ValueError(
+                "assets.asset_id must be set explicitly when repo_id contains multiple datasets, "
+                "for example assets=AssetsConfig(asset_id='multitask')."
+            )
+        else:
+            asset_id = None
         return dataclasses.replace(
             self.base_config or DataConfig(),
             repo_id=repo_id,

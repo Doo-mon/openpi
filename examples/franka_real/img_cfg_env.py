@@ -39,9 +39,9 @@ class FrankaRealEnvironment(_environment.Environment):
         final_retry_times = 0,
         convert_bgr_to_rgb = False,
         smooth_actions = False,
-        # [新增] 接收消除图片的路径参数
-        main_erased_dir: str = "/home/jusheng/zjy/test/bench_pick_once_new/bench_pick_once_new_infer_erased_images_output/images",
-        second_erased_dir: str = "/home/jusheng/zjy/test/bench_pick_once_new/bench_pick_once_new_infer_second_erased_images_output/images",
+        # Optional directories containing precomputed erased images.
+        main_erased_dir: Optional[str] = None,
+        second_erased_dir: Optional[str] = None,
         **kwargs,
     ) -> None:
 

@@ -11,7 +11,7 @@ from examples.franka_real.franky_robot import FrankaFrankyRobot
 
 """
 
-base_dir = "/home/pnp/openpi"
+base_dir = os.environ.get("FRANKA_ACTION_DIR", "outputs/franka_actions")
 action_file_name = "episode_0-mse_0.00005-ee" # episode_0-mse_0.00082-joint
 use_quat = False # 模型输出的动作空间是否使用四元数
 

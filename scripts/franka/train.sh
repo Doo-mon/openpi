@@ -2,11 +2,11 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-OPENPI_PYTHON="${OPENPI_PYTHON:-/workspace/zzh/E0dev/.venv-roboreward/bin/python}"
+OPENPI_PYTHON="${OPENPI_PYTHON:-python}"
 
-if [[ ! -x "${OPENPI_PYTHON}" ]]; then
-    echo "Python environment not found: ${OPENPI_PYTHON}" >&2
-    echo "Set OPENPI_PYTHON to the existing OpenPI environment's Python executable." >&2
+if ! command -v "${OPENPI_PYTHON}" >/dev/null 2>&1; then
+    echo "Python interpreter not found: ${OPENPI_PYTHON}" >&2
+    echo "Set OPENPI_PYTHON to an OpenPI environment's Python executable." >&2
     exit 1
 fi
 if [[ $# -lt 2 ]]; then

@@ -17,7 +17,8 @@ from scipy.spatial.transform import Rotation as R
 """
 处理两个视角的数据 --convert_bgr_to_rgb 将原始收集的数据转换成rgb
 
-python /home/jusheng/openpi/examples/franka_real/convert_data/convert_franka_data_to_lerobot_view2.py --save_demo --overwrite --convert_bgr_to_rgb
+python examples/franka_real/convert_data/convert_franka_data_to_lerobot_view2.py \
+    --data_dir /path/to/raw_data --save_demo --overwrite --convert_bgr_to_rgb
 
 """
 
@@ -120,7 +121,7 @@ TASK_DICT = {
 #     "stack_yellow":"Pick up the yellow block and stack on the other yellow block",
 # }
 
-DEMO_VISUALIZE_DIR = f"/home/jusheng/openpi/temp_visualize/{REPO_NAME}"
+DEMO_VISUALIZE_DIR = os.path.join("outputs", "franka_data_visualization", REPO_NAME)
 
 
 
@@ -130,7 +131,7 @@ DEMO_VISUALIZE_DIR = f"/home/jusheng/openpi/temp_visualize/{REPO_NAME}"
 def get_args():
     parser = argparse.ArgumentParser(description="generate lerobot data for real robot data")
     parser.add_argument("--overwrite", action="store_true", default=False)
-    parser.add_argument("--data_dir", default="/home/jusheng/openpi/datasets/real_robot")
+    parser.add_argument("--data_dir", required=True)
 
     parser.add_argument("--skip_frames", default=5, type=int)
     parser.add_argument("--save_demo", action="store_true", default=False)

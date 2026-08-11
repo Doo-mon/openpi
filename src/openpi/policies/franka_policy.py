@@ -98,5 +98,5 @@ class FrankaJointOutputs(transforms.DataTransformFn):
         return {"actions": np.asarray(data["actions"])[..., :8]}
 
 
-# Backward-compatible name used by the E0dev Franka scripts and checkpoints.
+# Backward-compatible name used by earlier Franka scripts and checkpoints.
 FrankaJointsOutputs = FrankaJointOutputs

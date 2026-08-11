@@ -20,7 +20,7 @@ def parse_args():
 
     parser.add_argument("--hostname", type=str, default="127.0.0.1")
     parser.add_argument("--robot_port", type=int, default=50053)
-    parser.add_argument("--save_dir", type=str, default="/media/pnp/A87838A778387662/e0_data")
+    parser.add_argument("--save_dir", type=str, default="outputs/franka_collected_data")
     parser.add_argument("--task_name", type=str, default="pick_red_block")
     parser.add_argument("--save_detph", action="store_true", default=False)
     parser.add_argument("--hz", type=int, default=30)
