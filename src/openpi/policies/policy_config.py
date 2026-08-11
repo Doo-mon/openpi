@@ -4,6 +4,7 @@ import pathlib
 from typing import Any
 
 import jax.numpy as jnp
+import torch
 
 import openpi.models.model as _model
 import openpi.policies.policy as _policy
@@ -65,12 +66,12 @@ def create_trained_policy(
 
     # Determine the device to use for PyTorch models
     if is_pytorch and pytorch_device is None:
-        try:
-            import torch
+        pytorch_device = "cuda" if torch.cuda.is_available() else "cpu"
 
-            pytorch_device = "cuda" if torch.cuda.is_available() else "cpu"
-        except ImportError:
-            pytorch_device = "cpu"
+    metadata = dict(train_config.policy_metadata or {})
+    metadata.setdefault("model_type", train_config.model.model_type.value)
+    metadata.setdefault("action_horizon", train_config.model.action_horizon)
+    metadata.setdefault("action_dim", train_config.model.action_dim)
 
     return _policy.Policy(
         model,
@@ -88,7 +89,7 @@ def create_trained_policy(
             *repack_transforms.outputs,
         ],
         sample_kwargs=sample_kwargs,
-        metadata=train_config.policy_metadata,
+        metadata=metadata,
         is_pytorch=is_pytorch,
         pytorch_device=pytorch_device if is_pytorch else None,
     )

@@ -66,9 +66,26 @@ class Policy(BasePolicy):
 
     @override
     def infer(self, obs: dict, *, noise: np.ndarray | None = None) -> dict:  # type: ignore[misc]
+        raw_prefill_len = obs.get("action_prefill_len")
+        if raw_prefill_len is not None:
+            raw_prefill_len = np.asarray(raw_prefill_len, dtype=np.int32)
+            if self._is_pytorch_model:
+                raise ValueError("RTC action-prefix conditioning currently supports JAX pi0/pi0.5 policies only.")
         # Make a copy since transformations may modify the inputs in place.
         inputs = jax.tree.map(lambda x: x, obs)
         inputs = self._input_transform(inputs)
+        if raw_prefill_len is not None:
+            if "actions" not in inputs:
+                raise ValueError(
+                    "action_prefill_len was provided, but input transforms did not produce actions. "
+                    "Send the prefix under the policy's normal raw action key so it traverses the same "
+                    "coordinate conversion and normalization as training actions."
+                )
+            # Repack transforms commonly discard optional metadata. Restore only
+            # the length after the raw action chunk has completed the full input
+            # transform pipeline; never re-inject raw actions on the output side.
+            inputs["action_prefill_len"] = raw_prefill_len
+            inputs["prefill_actions"] = inputs["actions"]
         if not self._is_pytorch_model:
             # Make a batch and convert to jax.Array.
             inputs = jax.tree.map(lambda x: jnp.asarray(x)[np.newaxis, ...], inputs)

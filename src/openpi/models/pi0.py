@@ -63,6 +63,45 @@ def posemb_sincos(
     return jnp.concatenate([jnp.sin(sinusoid_input), jnp.cos(sinusoid_input)], axis=-1)
 
 
+def make_action_prefix_mask(prefill_len, action_horizon: int, *, batch_size: int | None = None):
+    """Build a per-example RTC prefix mask from scalar or batched lengths."""
+    lengths = jnp.asarray(prefill_len, dtype=jnp.int32)
+    if lengths.ndim == 0:
+        lengths = lengths[None] if batch_size is None else jnp.broadcast_to(lengths, (batch_size,))
+    elif lengths.ndim > 1:
+        if lengths.shape[-1] != 1:
+            raise ValueError(f"action_prefill_len must be scalar or shape (batch,), got {lengths.shape}.")
+        lengths = lengths[..., 0]
+    lengths = jnp.clip(lengths, 0, action_horizon)
+    return jnp.arange(action_horizon, dtype=lengths.dtype) < lengths[..., None]
+
+
+def prepare_prefill_actions(prefill_actions, *, batch_size: int, action_horizon: int, action_dim: int):
+    """Batch, pad, and clip an RTC action prefix to the model action shape."""
+    actions = jnp.asarray(prefill_actions)
+    if actions.ndim == 2:
+        actions = actions[None, ...]
+    if actions.ndim != 3:
+        raise ValueError(
+            f"prefill_actions must have shape (horizon, dim) or (batch, horizon, dim), got {actions.shape}."
+        )
+    if actions.shape[0] == 1 and batch_size != 1:
+        actions = jnp.broadcast_to(actions, (batch_size, *actions.shape[1:]))
+    elif actions.shape[0] != batch_size:
+        raise ValueError(
+            f"prefill_actions batch size {actions.shape[0]} does not match observation batch {batch_size}."
+        )
+    if actions.shape[-1] < action_dim:
+        actions = jnp.pad(actions, ((0, 0), (0, 0), (0, action_dim - actions.shape[-1])))
+    else:
+        actions = actions[..., :action_dim]
+    if actions.shape[-2] < action_horizon:
+        actions = jnp.pad(actions, ((0, 0), (0, action_horizon - actions.shape[-2]), (0, 0)))
+    else:
+        actions = actions[:, :action_horizon, :]
+    return actions
+
+
 class Pi0(_model.BaseModel):
     def __init__(self, config: pi0_config.Pi0Config, rngs: nnx.Rngs):
         super().__init__(config.action_dim, config.action_horizon, config.max_token_len)
@@ -138,12 +177,12 @@ class Pi0(_model.BaseModel):
 
     @at.typecheck
     def embed_suffix(
-        self, obs: _model.Observation, noisy_actions: _model.Actions, timestep: at.Float[at.Array, " b"]
+        self, obs: _model.Observation, noisy_actions: _model.Actions, timestep: at.Float[at.Array, "b s"]
     ) -> tuple[
         at.Float[at.Array, "b s emb"],
         at.Bool[at.Array, "b s"],
         at.Bool[at.Array, " s"],
-        at.Float[at.Array, "b emb"] | None,
+        at.Float[at.Array, "b s emb"] | None,
     ]:
         input_mask = []
         ar_mask = []
@@ -158,7 +197,11 @@ class Pi0(_model.BaseModel):
 
         action_tokens = self.action_in_proj(noisy_actions)
         # embed timestep using sine-cosine positional encoding with sensitivity in the range [0, 1]
-        time_emb = posemb_sincos(timestep, self.action_in_proj.out_features, min_period=4e-3, max_period=4.0)
+        timestep = jnp.asarray(timestep)
+        flat_time_emb = posemb_sincos(
+            timestep.reshape(-1), self.action_in_proj.out_features, min_period=4e-3, max_period=4.0
+        )
+        time_emb = flat_time_emb.reshape(*timestep.shape, flat_time_emb.shape[-1])
         if self.pi05:
             # time MLP (for adaRMS)
             time_emb = self.time_mlp_in(time_emb)
@@ -169,7 +212,10 @@ class Pi0(_model.BaseModel):
             adarms_cond = time_emb
         else:
             # mix timestep + action information using an MLP (no adaRMS)
-            time_tokens = einops.repeat(time_emb, "b emb -> b s emb", s=self.action_horizon)
+            if time_emb.ndim == action_tokens.ndim:
+                time_tokens = time_emb
+            else:
+                time_tokens = einops.repeat(time_emb, "b emb -> b s emb", s=self.action_horizon)
             action_time_tokens = jnp.concatenate([action_tokens, time_tokens], axis=-1)
             action_time_tokens = self.action_time_mlp_in(action_time_tokens)
             action_time_tokens = nnx.swish(action_time_tokens)
@@ -195,23 +241,40 @@ class Pi0(_model.BaseModel):
         batch_shape = actions.shape[:-2]
         noise = jax.random.normal(noise_rng, actions.shape)
         time = jax.random.beta(time_rng, 1.5, 1, batch_shape) * 0.999 + 0.001
-        time_expanded = time[..., None, None]
+        time_tokens = jnp.broadcast_to(time[..., None], actions.shape[:-1])
+        action_prefix_mask = None
+        if observation.action_prefill_len is not None:
+            action_prefix_mask = make_action_prefix_mask(
+                observation.action_prefill_len, self.action_horizon, batch_size=actions.shape[0]
+            )
+            # OpenPI uses t=0 for clean data (the paper uses the opposite
+            # convention). Prefix tokens remain ground-truth and non-noisy.
+            time_tokens = jnp.where(action_prefix_mask, 0.0, time_tokens)
+        time_expanded = time_tokens[..., None]
         x_t = time_expanded * noise + (1 - time_expanded) * actions
+        if action_prefix_mask is not None:
+            x_t = jnp.where(action_prefix_mask[..., None], actions, x_t)
         u_t = noise - actions
 
         # one big forward pass of prefix + suffix at once
         prefix_tokens, prefix_mask, prefix_ar_mask = self.embed_prefix(observation)
-        suffix_tokens, suffix_mask, suffix_ar_mask, adarms_cond = self.embed_suffix(observation, x_t, time)
+        suffix_tokens, suffix_mask, suffix_ar_mask, adarms_cond = self.embed_suffix(observation, x_t, time_tokens)
         input_mask = jnp.concatenate([prefix_mask, suffix_mask], axis=1)
         ar_mask = jnp.concatenate([prefix_ar_mask, suffix_ar_mask], axis=0)
         attn_mask = make_attn_mask(input_mask, ar_mask)
         positions = jnp.cumsum(input_mask, axis=1) - 1
-        (prefix_out, suffix_out), _ = self.PaliGemma.llm(
+        (_prefix_out, suffix_out), _ = self.PaliGemma.llm(
             [prefix_tokens, suffix_tokens], mask=attn_mask, positions=positions, adarms_cond=[None, adarms_cond]
         )
         v_t = self.action_out_proj(suffix_out[:, -self.action_horizon :])
 
-        return jnp.mean(jnp.square(v_t - u_t), axis=-1)
+        loss = jnp.mean(jnp.square(v_t - u_t), axis=-1)
+        if action_prefix_mask is not None:
+            postfix_mask = jnp.logical_not(action_prefix_mask)
+            # Keep the overall loss scale stable while excluding prefix tokens.
+            scale = self.action_horizon / jnp.maximum(jnp.sum(postfix_mask, axis=-1), 1)
+            loss = loss * postfix_mask * scale[..., None]
+        return loss
 
     @override
     def sample_actions(
@@ -230,6 +293,25 @@ class Pi0(_model.BaseModel):
         if noise is None:
             noise = jax.random.normal(rng, (batch_size, self.action_horizon, self.action_dim))
 
+        action_prefix_mask = None
+        prefill_actions = None
+        if observation.action_prefill_len is not None:
+            if observation.prefill_actions is None:
+                raise ValueError("action_prefill_len was provided without prefill_actions.")
+            action_prefix_mask = make_action_prefix_mask(
+                observation.action_prefill_len, self.action_horizon, batch_size=batch_size
+            )
+            prefill_actions = prepare_prefill_actions(
+                observation.prefill_actions,
+                batch_size=batch_size,
+                action_horizon=self.action_horizon,
+                action_dim=self.action_dim,
+            )
+
+        x_t = noise
+        if prefill_actions is not None:
+            x_t = jnp.where(action_prefix_mask[..., None], prefill_actions, x_t)
+
         # first fill KV cache with a forward pass of the prefix
         prefix_tokens, prefix_mask, prefix_ar_mask = self.embed_prefix(observation)
         prefix_attn_mask = make_attn_mask(prefix_mask, prefix_ar_mask)
@@ -238,9 +320,10 @@ class Pi0(_model.BaseModel):
 
         def step(carry):
             x_t, time = carry
-            suffix_tokens, suffix_mask, suffix_ar_mask, adarms_cond = self.embed_suffix(
-                observation, x_t, jnp.broadcast_to(time, batch_size)
-            )
+            time_tokens = jnp.broadcast_to(time, x_t.shape[:-1])
+            if action_prefix_mask is not None:
+                time_tokens = jnp.where(action_prefix_mask, 0.0, time_tokens)
+            suffix_tokens, suffix_mask, suffix_ar_mask, adarms_cond = self.embed_suffix(observation, x_t, time_tokens)
             # `suffix_attn_mask` is shape (b, suffix_len, suffix_len) indicating how the suffix tokens can attend to each
             # other
             suffix_attn_mask = make_attn_mask(suffix_mask, suffix_ar_mask)
@@ -268,12 +351,15 @@ class Pi0(_model.BaseModel):
             assert prefix_out is None
             v_t = self.action_out_proj(suffix_out[:, -self.action_horizon :])
 
-            return x_t + dt * v_t, time + dt
+            x_t_next = x_t + dt * v_t
+            if prefill_actions is not None:
+                x_t_next = jnp.where(action_prefix_mask[..., None], prefill_actions, x_t_next)
+            return x_t_next, time + dt
 
         def cond(carry):
-            x_t, time = carry
+            _x_t, time = carry
             # robust to floating-point error
             return time >= -dt / 2
 
-        x_0, _ = jax.lax.while_loop(cond, step, (noise, 1.0))
+        x_0, _ = jax.lax.while_loop(cond, step, (x_t, 1.0))
         return x_0

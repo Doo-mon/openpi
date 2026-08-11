@@ -77,6 +77,8 @@ class FrankaInputs(transforms.DataTransformFn):
         }
         if "actions" in data:
             inputs["actions"] = np.asarray(data["actions"])
+        if "action_prefill_len" in data:
+            inputs["action_prefill_len"] = np.asarray(data["action_prefill_len"], dtype=np.int32)
         if "prompt" in data:
             inputs["prompt"] = data["prompt"]
         return inputs

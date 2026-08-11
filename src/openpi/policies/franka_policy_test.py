@@ -29,3 +29,14 @@ def test_outputs_preserve_leading_dimensions():
     actions = np.zeros((2, 10, 32), dtype=np.float32)
     assert franka_policy.FrankaJointOutputs()({"actions": actions})["actions"].shape == (2, 10, 8)
     assert franka_policy.FrankaEEOutputs()({"actions": actions})["actions"].shape == (2, 10, 7)
+
+
+def test_inputs_preserve_rtc_prefix_fields():
+    example = franka_policy.make_franka_example(num_views=2)
+    example["actions"] = np.zeros((10, 8), dtype=np.float32)
+    example["action_prefill_len"] = np.asarray(4, dtype=np.int32)
+
+    result = franka_policy.FrankaInputs(model_type=_model.ModelType.PI05)(example)
+
+    assert result["actions"].shape == (10, 8)
+    assert result["action_prefill_len"].item() == 4

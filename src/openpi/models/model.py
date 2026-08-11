@@ -68,6 +68,8 @@ IMAGE_RESOLUTION = (224, 224)
 #     "tokenized_prompt_mask": bool[*b, l],  # Optional, mask for tokenized prompt
 #     "token_ar_mask": int32[*b, l],  # Optional, autoregressive mask for FAST model
 #     "token_loss_mask": bool[*b, l],  # Optional, loss mask for FAST model
+#     "action_prefill_len": int32[*b],  # Optional RTC action-prefix length
+#     "prefill_actions": float32[*b, ah, ad],  # Optional RTC action prefix
 #
 #      # Actions data.
 #      "actions": float32[*b ah ad]
@@ -106,6 +108,11 @@ class Observation(Generic[ArrayT]):
     # Token loss mask (for FAST autoregressive model).
     token_loss_mask: at.Bool[ArrayT, "*b l"] | None = None
 
+    # RTC fields. ``prefill_actions`` must already be in the same normalized
+    # action space as the model's training targets.
+    action_prefill_len: at.Int[ArrayT, "*b"] | None = None
+    prefill_actions: at.Float[ArrayT, "*b ah ad"] | None = None
+
     @classmethod
     def from_dict(cls, data: at.PyTree[ArrayT]) -> "Observation[ArrayT]":
         """This method defines the mapping between unstructured data (i.e., nested dict) to the structured Observation format."""
@@ -126,6 +133,8 @@ class Observation(Generic[ArrayT]):
             tokenized_prompt_mask=data.get("tokenized_prompt_mask"),
             token_ar_mask=data.get("token_ar_mask"),
             token_loss_mask=data.get("token_loss_mask"),
+            action_prefill_len=data.get("action_prefill_len"),
+            prefill_actions=data.get("prefill_actions"),
         )
 
     def to_dict(self) -> at.PyTree[ArrayT]:
@@ -205,6 +214,8 @@ def preprocess_observation(
         tokenized_prompt_mask=observation.tokenized_prompt_mask,
         token_ar_mask=observation.token_ar_mask,
         token_loss_mask=observation.token_loss_mask,
+        action_prefill_len=observation.action_prefill_len,
+        prefill_actions=observation.prefill_actions,
     )
 
 

@@ -23,9 +23,12 @@ import openpi.policies.libero_policy as libero_policy
 import openpi.shared.download as _download
 import openpi.shared.normalize as _normalize
 import openpi.training.droid_rlds_dataset as droid_rlds_dataset
+import openpi.training.misc.bench_config as bench_config
 import openpi.training.misc.franka_config as franka_config
 import openpi.training.misc.polaris_config as polaris_config
 import openpi.training.misc.roboarena_config as roboarena_config
+import openpi.training.misc.rtc_bench_config as rtc_bench_config
+import openpi.training.misc.rtc_franka_config as rtc_franka_config
 import openpi.training.optimizer as _optimizer
 import openpi.training.weight_loaders as weight_loaders
 import openpi.transforms as _transforms
@@ -976,8 +979,13 @@ _CONFIGS = [
         exp_name="debug_pi05",
         wandb_enabled=False,
     ),
-    # RoboArena & PolaRiS configs.
+    # Franka real-robot configs. RTC variants are registered separately so the
+    # training-time action-conditioning path is explicit at the config level.
     *franka_config.get_franka_configs(),
+    *rtc_franka_config.get_rtc_franka_configs(),
+    *bench_config.get_bench_configs(),
+    *rtc_bench_config.get_rtc_bench_configs(),
+    # RoboArena & PolaRiS configs.
     *roboarena_config.get_roboarena_configs(),
     *polaris_config.get_polaris_configs(),
 ]

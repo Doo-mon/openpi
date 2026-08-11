@@ -64,14 +64,21 @@ Representative migrated configs are:
 
 - `pi0_franka_short`, `pi05_franka_short`
 - `pi0_franka_long`, `pi05_franka_long`
-- `pi0_franka_short_wo_pull_drawer`, `pi05_franka_short_wo_pull_drawer`
-- `pi0_franka_4short_add_pull_drawer`, `pi0_franka_4short_add_pull_drawer_new`
-- `pi05_franka_4short_add_pull_drawer`
-- `pi05_franka_pick_pepper_corn`, `pi05_franka_pick_potato_eggplant`
-- `pi05_franka_pick_carrot_cucumber`, `pi05_franka_pick_vegetables_twice`
-- `franka_pickblock`, `pi05_franka_pickblock`
-- `pi0_franka_push_pick_stack`
-- `franka_pai`, `franka_pai_lora`, `franka_pai2`, `franka_pai2_lora`
+- `pi0_franka_short_rtc`, `pi05_franka_short_rtc`
+- `pi0_franka_long_rtc`, `pi05_franka_long_rtc`
+- `bench_pi0_pick_once_new`, `bench_pi05_pick_once_new`
+- `bench_pi0_pick_once_caption`, `bench_pi05_pick_once_caption`
+- `bench_pi0_pick_twice_caption`, `bench_pi05_pick_twice_caption`
+- `bench_pi0_pick_spatial`, `bench_pi05_pick_spatial`
+- `bench_pi0_all_wo_spatial_caption`, `bench_pi05_all_wo_spatial_caption`
+
+Every bench config also has an RTC counterpart with the `_rtc` suffix, for example
+`bench_pi0_pick_spatial_rtc` and `bench_pi05_pick_spatial_rtc`.
+
+Standard configs are defined in `src/openpi/training/misc/franka_config.py`. RTC configs are kept separately in
+`src/openpi/training/misc/rtc_franka_config.py` so an RTC training run is explicit from both its module and `_rtc`
+config suffix. The migrated bench configs live in `src/openpi/training/misc/bench_config.py`, and their RTC variants
+live in `src/openpi/training/misc/rtc_bench_config.py`.
 
 Example:
 
@@ -106,6 +113,49 @@ scripts/franka/run_client.sh \
 The default client mode is the task-specific `ExpEnv`. Use Tyro flags such as `--args.no-exp-mode`,
 `--args.interactive-mode`, or `--args.pure-exp-mode` to select another migrated environment. The first hardware run
 must be supervised and should use a small episode/action horizon appropriate for the robot setup.
+
+## Real-time chunking (RTC)
+
+The RTC path combines the asynchronous execution schedule from
+[Real-Time Execution of Action Chunking Flow Policies](https://arxiv.org/abs/2506.07339) with the hard-prefix model
+conditioning from
+[Training-Time Action Conditioning for Efficient Real-Time Chunking](https://arxiv.org/abs/2512.05964). During training,
+the RTC configs uniformly sample a simulated inference delay from 0 through 8 control steps. Prefix actions remain
+clean conditioning tokens and the flow loss is computed only on the generated postfix. During deployment, the client
+starts the next request while the current chunk is executing, sends the still-available raw robot actions as the
+prefix, and swaps to the returned chunk at the number of control steps that actually elapsed.
+
+Train and serve an RTC checkpoint with the same portable helpers:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 scripts/franka/train.sh pi05_franka_short_rtc rtc_exp
+
+CUDA_VISIBLE_DEVICES=0 scripts/franka/serve.sh \
+  pi05_franka_short_rtc \
+  /path/to/checkpoints/pi05_franka_short_rtc/rtc_exp/19999 \
+  8000
+```
+
+Run the asynchronous real-robot client:
+
+```bash
+scripts/franka/run_rtc_client.sh \
+  --args.host 127.0.0.1 \
+  --args.port 8000 \
+  --args.robot-ip ROBOT_IP \
+  --args.use-policy-metadata \
+  --args.rtc-min-execution-horizon 2 \
+  --args.rtc-initial-delay-steps 4
+```
+
+The client checks the server's RTC protocol metadata and refuses a standard, non-RTC checkpoint by default. The raw
+prefix passes through the same Franka delta-action and normalization transforms as training actions; it is not copied
+back into the output transform pipeline. `rtc_initial_delay_steps` should conservatively cover the first request, and
+the client then forecasts delay from a rolling maximum of observed inference durations. If inference exceeds the
+conditioned prefix, the client reports `deadline_missed` in `rtc_timing` and updates its estimate for later requests.
+
+RTC action-prefix conditioning is currently implemented for JAX pi0 and pi0.5 checkpoints. The initial chunk still
+requires one synchronous request; subsequent requests overlap model inference with robot execution.
 
 ## Open-loop plots from LeRobot data
 
