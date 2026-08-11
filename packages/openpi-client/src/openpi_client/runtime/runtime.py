@@ -80,6 +80,12 @@ class Runtime:
     def _step(self) -> None:
         """A single step of the runtime loop."""
         observation = self._environment.get_observation()
+        # Real-robot environments can invalidate a partially consumed action
+        # chunk after a failed grasp or a task-stage transition. Reset the
+        # agent before asking for the next action, and keep this control signal
+        # out of the observation sent to the policy server.
+        if observation.pop("reset_agent", False):
+            self._agent.reset()
         action = self._agent.get_action(observation)
         self._environment.apply_action(action)
 
